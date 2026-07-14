@@ -1,12 +1,42 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from entity import ChatRequest, ChatResponse
-from agents.tools import get_hotels, get_flights
 from agents.graph import graph
+from agents.mcp_client import get_mcp_client
+from agents.tool_registry import set_tools, get_tool
+
 
 conversation_history_messages = []
 
-app = FastAPI()
+
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
+#     client = get_mcp_client()
+#     all_tools = await client.get_tools()
+#     set_tools(all_tools)
+#     yield
+
+
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    client = get_mcp_client()
+    all_tools = []
+
+    for server_name in client.connections:
+        try:
+            server_tools = await client.get_tools(server_name=server_name)
+            all_tools.extend(server_tools)
+        except Exception as e:
+            print(f"[startup] Could not load tools from '{server_name}': {e}")
+
+    set_tools(all_tools)
+    yield
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,7 +46,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 @app.get("/")
 async def hello():
     return {"message": "Hello, World!"}
@@ -24,12 +53,12 @@ async def hello():
 
 @app.get("/hotels")
 async def list_hotels():
-    return get_hotels.invoke({})
+    return await get_tool("get_hotels").ainvoke({})
 
 
 @app.get("/flights")
 async def list_flights():
-    return get_flights.invoke({})
+    return await get_tool("get_flights").ainvoke({})
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -64,7 +93,7 @@ async def chat(request: ChatRequest):
         "response_text": "",
     }
 
-    result = graph.invoke(initial_state)
+    result = await graph.ainvoke(initial_state)
 
     response_text = result.get("response_text", "Something went wrong. Please try again.")
 

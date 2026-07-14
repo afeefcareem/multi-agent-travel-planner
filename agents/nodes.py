@@ -3,10 +3,13 @@ from typing import Optional, Literal
 from pydantic import BaseModel, Field
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
-from .tools import get_hotels, search_hotel, book_hotel, get_flights, search_flights, book_flight
+# from .tools import get_hotels, search_hotel, book_hotel, get_flights, search_flights, book_flight
 from .llm import llm
 from .prompts import get_system_prompt_for_unknown_node, get_system_prompt_with_history
 from .entity import GraphState
+from .mcp_results import unwrap_mcp_result
+# from .tools import get_hotels, search_hotel, book_hotel   # still local — not migrated yet
+from agents.tool_registry import get_tool                  # for flight tools, now via MCP
 
 
 class TravelExtraction(BaseModel):
@@ -231,7 +234,7 @@ def _format_flight(flight: dict) -> str:
 
 
 
-def hotel_node(state: GraphState) -> dict:
+async def hotel_node(state: GraphState) -> dict:
     city = state.get("city")
     check_in = state.get("check_in")
     check_out = state.get("check_out")
@@ -268,7 +271,7 @@ def hotel_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = book_hotel.invoke(
+        result = unwrap_mcp_result(await get_tool("book_hotel").ainvoke(
             {
                 "hotel_id": hotel_id,
                 "guest_name": guest_name,
@@ -277,7 +280,7 @@ def hotel_node(state: GraphState) -> dict:
                 "check_out_date": check_out_date,
                 "room_type": room_type,
             }
-        )
+        ))
 
     elif city:
         params = {
@@ -290,12 +293,15 @@ def hotel_node(state: GraphState) -> dict:
         if check_out:
             params["checkOut"] = check_out
 
-        result = search_hotel.invoke(params)
+        result = unwrap_mcp_result(await get_tool("search_hotel").ainvoke(params))
 
     else:
-        result = get_hotels.invoke({})
+        result = unwrap_mcp_result(await get_tool("get_hotels").ainvoke({}))
 
     if state.get("sub_action") == "book":
+        if isinstance(result, list) and result:
+            result = result[0]
+
         if isinstance(result, dict):
             confirmation = result.get("message") or result.get("status") or "Hotel booking completed."
             return {
@@ -334,7 +340,7 @@ def hotel_node(state: GraphState) -> dict:
     }
 
 
-def flight_node(state: GraphState) -> dict:
+async def flight_node(state: GraphState) -> dict:
     origin = state.get("origin")
     destination = state.get("destination")
     flight_date = state.get("flight_date")
@@ -364,13 +370,13 @@ def flight_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = book_flight.invoke(
+        result = unwrap_mcp_result(await get_tool("book_flight").ainvoke(
             {
                 "flight_id": flight_id,
                 "passenger_name": passenger_name,
                 "passenger_email": passenger_email,
             }
-        )
+        ))
 
     elif origin and destination:
         params = {
@@ -381,7 +387,7 @@ def flight_node(state: GraphState) -> dict:
         if flight_date:
             params["date"] = flight_date
 
-        result = search_flights.invoke(params)
+        result = unwrap_mcp_result(await get_tool("search_flights").ainvoke(params))
 
     elif origin or destination:
         return {
@@ -394,9 +400,12 @@ def flight_node(state: GraphState) -> dict:
         }
 
     else:
-        result = get_flights.invoke({})
+        result = unwrap_mcp_result(await get_tool("get_flights").ainvoke({}))
 
     if state.get("sub_action") == "book":
+        if isinstance(result, list) and result:
+            result = result[0]
+
         if isinstance(result, dict):
             confirmation = result.get("message") or result.get("status") or "Flight booking completed."
             return {
