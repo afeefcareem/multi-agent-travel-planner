@@ -1,22 +1,43 @@
-from mcp.server.fastmcp import FastMCP
-from typing import Optional, List
-import requests
+import os
+from pathlib import Path
 from typing import Any, List, Optional
 
-FLIGHT_API_BASE = "https://standing-fish-574.convex.site/flights"
+import requests
+from dotenv import load_dotenv
+from mcp.server.fastmcp import FastMCP
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+FLIGHT_API_BASE = os.environ.get("FLIGHT_API_BASE", "https://standing-fish-574.convex.site/flights")
+REQUEST_TIMEOUT_SECONDS = float(os.environ.get("PROVIDER_REQUEST_TIMEOUT_SECONDS", "10"))
 
 mcp = FastMCP("flight-service", host="127.0.0.1", port=8002) 
 
 def _fetch_json(url: str, params: Optional[dict] = None) -> Any:
     try:
-        response = requests.get(
-            url,
-            params=params,
-        )
+        response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+        response.raise_for_status()
         return response.json()
 
-    except Exception as e:
-        return None
+    except requests.Timeout as error:
+        raise RuntimeError("Flight provider timed out. Please try again shortly.") from error
+    except requests.RequestException as error:
+        raise RuntimeError("Flight provider is unavailable. Please try again later.") from error
+    except ValueError as error:
+        raise RuntimeError("Flight provider returned invalid data. Please try again later.") from error
+
+
+def _post_json(url: str, payload: dict) -> dict:
+    try:
+        response = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        return response.json()
+    except requests.Timeout as error:
+        raise RuntimeError("Flight provider timed out. Please try again shortly.") from error
+    except requests.RequestException as error:
+        raise RuntimeError("Flight provider is unavailable. Please try again later.") from error
+    except ValueError as error:
+        raise RuntimeError("Flight provider returned invalid data. Please try again later.") from error
     
 @mcp.tool()
 def get_flights() -> List[dict]:
@@ -86,8 +107,7 @@ def book_flight(flight_id: str, passenger_name: str, passenger_email: str) -> di
         "passengerName": passenger_name,
         "passengerEmail": passenger_email,
     }
-    response = requests.post(f"{FLIGHT_API_BASE}/book", json=payload)
-    return response.json()
+    return _post_json(f"{FLIGHT_API_BASE}/book", payload)
 
 # mcp_servers/flight_server.py
 if __name__ == "__main__":

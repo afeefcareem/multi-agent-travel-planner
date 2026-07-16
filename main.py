@@ -1,14 +1,24 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from entity import ChatRequest, ChatResponse
 from agents.graph import graph
 from agents.mcp_client import get_mcp_client
-from agents.tool_registry import set_tools, get_tool
+from agents.mcp_runtime import MCPToolError, invoke_mcp_tool
+from agents.tool_registry import set_tools
+from agents.travel_models import TravelDataValidationError, normalize_flights, normalize_hotels
 
 
 conversation_history_messages = []
+REQUIRED_MCP_TOOLS = {
+    "get_hotels",
+    "search_hotel",
+    "book_hotel",
+    "get_flights",
+    "search_flights",
+    "book_flight",
+}
 
 
 # @asynccontextmanager
@@ -33,6 +43,15 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             print(f"[startup] Could not load tools from '{server_name}': {e}")
 
+    loaded_names = {tool.name for tool in all_tools}
+    missing_tools = REQUIRED_MCP_TOOLS - loaded_names
+    if missing_tools:
+        missing = ", ".join(sorted(missing_tools))
+        raise RuntimeError(
+            f"MCP startup failed: required tools are unavailable: {missing}. "
+            "Start both MCP servers and check HOTEL_MCP_URL / FLIGHT_MCP_URL."
+        )
+
     set_tools(all_tools)
     yield
 
@@ -53,12 +72,24 @@ async def hello():
 
 @app.get("/hotels")
 async def list_hotels():
-    return await get_tool("get_hotels").ainvoke({})
+    result = await invoke_mcp_tool("get_hotels", {})
+    if isinstance(result, MCPToolError):
+        raise HTTPException(status_code=503, detail="Hotel service is temporarily unavailable.")
+    try:
+        return normalize_hotels(result)
+    except TravelDataValidationError as error:
+        raise HTTPException(status_code=502, detail="Hotel service returned invalid data.") from error
 
 
 @app.get("/flights")
 async def list_flights():
-    return await get_tool("get_flights").ainvoke({})
+    result = await invoke_mcp_tool("get_flights", {})
+    if isinstance(result, MCPToolError):
+        raise HTTPException(status_code=503, detail="Flight service is temporarily unavailable.")
+    try:
+        return normalize_flights(result)
+    except TravelDataValidationError as error:
+        raise HTTPException(status_code=502, detail="Flight service returned invalid data.") from error
 
 
 @app.post("/chat", response_model=ChatResponse)

@@ -9,6 +9,10 @@ import json
 from typing import Any
 
 
+class MCPResultDecodeError(ValueError):
+    """Raised when an MCP text block cannot be decoded as the expected JSON."""
+
+
 def unwrap_mcp_result(result: Any) -> Any:
     """Decode JSON stored in MCP text-content blocks.
 
@@ -31,9 +35,8 @@ def unwrap_mcp_result(result: Any) -> Any:
 
         try:
             decoded = json.loads(item["text"])
-        except json.JSONDecodeError:
-            decoded_items.append(item["text"])
-            continue
+        except json.JSONDecodeError as error:
+            raise MCPResultDecodeError("MCP returned a non-JSON text response.") from error
 
         if isinstance(decoded, list):
             decoded_items.extend(decoded)

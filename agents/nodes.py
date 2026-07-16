@@ -7,9 +7,9 @@ from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from .llm import llm
 from .prompts import get_system_prompt_for_unknown_node, get_system_prompt_with_history
 from .entity import GraphState
-from .mcp_results import unwrap_mcp_result
+from .mcp_runtime import MCPToolError, invoke_mcp_tool
+from .travel_models import TravelDataValidationError, normalize_flights, normalize_hotels
 # from .tools import get_hotels, search_hotel, book_hotel   # still local — not migrated yet
-from agents.tool_registry import get_tool                  # for flight tools, now via MCP
 
 
 class TravelExtraction(BaseModel):
@@ -166,7 +166,7 @@ def _format_hotel(hotel: dict) -> str:
     else:
         city = city_data
 
-    stars = hotel.get("stars", hotel.get("rating", "N/A"))
+    stars = hotel.get("starRating", hotel.get("rating", "N/A"))
     price = hotel.get("price", hotel.get("pricePerNight", "N/A"))
     currency = hotel.get("currency", "USD")
 
@@ -271,7 +271,7 @@ async def hotel_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = unwrap_mcp_result(await get_tool("book_hotel").ainvoke(
+        result = await invoke_mcp_tool("book_hotel",
             {
                 "hotel_id": hotel_id,
                 "guest_name": guest_name,
@@ -280,7 +280,7 @@ async def hotel_node(state: GraphState) -> dict:
                 "check_out_date": check_out_date,
                 "room_type": room_type,
             }
-        ))
+        )
 
     elif city:
         params = {
@@ -293,10 +293,17 @@ async def hotel_node(state: GraphState) -> dict:
         if check_out:
             params["checkOut"] = check_out
 
-        result = unwrap_mcp_result(await get_tool("search_hotel").ainvoke(params))
+        result = await invoke_mcp_tool("search_hotel", params)
 
     else:
-        result = unwrap_mcp_result(await get_tool("get_hotels").ainvoke({}))
+        result = await invoke_mcp_tool("get_hotels", {})
+
+    if isinstance(result, MCPToolError):
+        return {
+            "hotel_results": [],
+            "flight_results": [],
+            "response_text": "The hotel service is temporarily unavailable. Please try again later.",
+        }
 
     if state.get("sub_action") == "book":
         if isinstance(result, list) and result:
@@ -316,12 +323,14 @@ async def hotel_node(state: GraphState) -> dict:
             "response_text": "Hotel booking completed.",
         }
 
-    if isinstance(result, dict):
-        hotel_results = result.get("hotels", [])
-    elif isinstance(result, list):
-        hotel_results = result
-    else:
-        hotel_results = []
+    try:
+        hotel_results = normalize_hotels(result)
+    except TravelDataValidationError:
+        return {
+            "hotel_results": [],
+            "flight_results": [],
+            "response_text": "The hotel service returned data in an unexpected format. Please try again later.",
+        }
 
     if not hotel_results:
         return {
@@ -370,13 +379,13 @@ async def flight_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = unwrap_mcp_result(await get_tool("book_flight").ainvoke(
+        result = await invoke_mcp_tool("book_flight",
             {
                 "flight_id": flight_id,
                 "passenger_name": passenger_name,
                 "passenger_email": passenger_email,
             }
-        ))
+        )
 
     elif origin and destination:
         params = {
@@ -387,7 +396,7 @@ async def flight_node(state: GraphState) -> dict:
         if flight_date:
             params["date"] = flight_date
 
-        result = unwrap_mcp_result(await get_tool("search_flights").ainvoke(params))
+        result = await invoke_mcp_tool("search_flights", params)
 
     elif origin or destination:
         return {
@@ -400,7 +409,14 @@ async def flight_node(state: GraphState) -> dict:
         }
 
     else:
-        result = unwrap_mcp_result(await get_tool("get_flights").ainvoke({}))
+        result = await invoke_mcp_tool("get_flights", {})
+
+    if isinstance(result, MCPToolError):
+        return {
+            "hotel_results": [],
+            "flight_results": [],
+            "response_text": "The flight service is temporarily unavailable. Please try again later.",
+        }
 
     if state.get("sub_action") == "book":
         if isinstance(result, list) and result:
@@ -420,12 +436,14 @@ async def flight_node(state: GraphState) -> dict:
             "response_text": "Flight booking completed.",
         }
 
-    if isinstance(result, dict):
-        flight_results = result.get("flights", [])
-    elif isinstance(result, list):
-        flight_results = result
-    else:
-        flight_results = []
+    try:
+        flight_results = normalize_flights(result)
+    except TravelDataValidationError:
+        return {
+            "hotel_results": [],
+            "flight_results": [],
+            "response_text": "The flight service returned data in an unexpected format. Please try again later.",
+        }
 
     if not flight_results:
         return {

@@ -1,6 +1,13 @@
 # agents/mcp_client.py
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 from langchain_mcp_adapters.client import MultiServerMCPClient
+
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 
 def get_mcp_client():
     return MultiServerMCPClient({
