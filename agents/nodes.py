@@ -271,16 +271,23 @@ async def hotel_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = unwrap_mcp_result(await get_tool("book_hotel").ainvoke(
-            {
-                "hotel_id": hotel_id,
-                "guest_name": guest_name,
-                "guest_email": guest_email,
-                "check_in_date": check_in_date,
-                "check_out_date": check_out_date,
-                "room_type": room_type,
+        try:
+            result = unwrap_mcp_result(await get_tool("book_hotel").ainvoke(
+                {
+                    "hotel_id": hotel_id,
+                    "guest_name": guest_name,
+                    "guest_email": guest_email,
+                    "check_in_date": check_in_date,
+                    "check_out_date": check_out_date,
+                    "room_type": room_type,
+                }
+            ))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with hotel service: {e}. Please try again later.",
             }
-        ))
 
     elif city:
         params = {
@@ -293,10 +300,24 @@ async def hotel_node(state: GraphState) -> dict:
         if check_out:
             params["checkOut"] = check_out
 
-        result = unwrap_mcp_result(await get_tool("search_hotel").ainvoke(params))
+        try:
+            result = unwrap_mcp_result(await get_tool("search_hotel").ainvoke(params))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with hotel service: {e}. Please try again later.",
+            }
 
     else:
-        result = unwrap_mcp_result(await get_tool("get_hotels").ainvoke({}))
+        try:
+            result = unwrap_mcp_result(await get_tool("get_hotels").ainvoke({}))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with hotel service: {e}. Please try again later.",
+            }
 
     if state.get("sub_action") == "book":
         if isinstance(result, list) and result:
@@ -370,13 +391,20 @@ async def flight_node(state: GraphState) -> dict:
                 ),
             }
 
-        result = unwrap_mcp_result(await get_tool("book_flight").ainvoke(
-            {
-                "flight_id": flight_id,
-                "passenger_name": passenger_name,
-                "passenger_email": passenger_email,
+        try:
+            result = unwrap_mcp_result(await get_tool("book_flight").ainvoke(
+                {
+                    "flight_id": flight_id,
+                    "passenger_name": passenger_name,
+                    "passenger_email": passenger_email,
+                }
+            ))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with flight service: {e}. Please try again later.",
             }
-        ))
 
     elif origin and destination:
         params = {
@@ -387,7 +415,14 @@ async def flight_node(state: GraphState) -> dict:
         if flight_date:
             params["date"] = flight_date
 
-        result = unwrap_mcp_result(await get_tool("search_flights").ainvoke(params))
+        try:
+            result = unwrap_mcp_result(await get_tool("search_flights").ainvoke(params))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with flight service: {e}. Please try again later.",
+            }
 
     elif origin or destination:
         return {
@@ -400,7 +435,14 @@ async def flight_node(state: GraphState) -> dict:
         }
 
     else:
-        result = unwrap_mcp_result(await get_tool("get_flights").ainvoke({}))
+        try:
+            result = unwrap_mcp_result(await get_tool("get_flights").ainvoke({}))
+        except Exception as e:
+            return {
+                "hotel_results": [],
+                "flight_results": [],
+                "response_text": f"Error communicating with flight service: {e}. Please try again later.",
+            }
 
     if state.get("sub_action") == "book":
         if isinstance(result, list) and result:
