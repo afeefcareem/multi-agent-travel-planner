@@ -1,11 +1,14 @@
 from mcp.server.fastmcp import FastMCP
 from typing import Optional, List
 import requests
+import os
 from typing import Any, List, Optional
 
-HOTEL_API_BASE = "https://standing-fish-574.convex.site/hotels"
+HOTEL_API_BASE = os.environ.get("HOTEL_API_BASE", "https://standing-fish-574.convex.site/hotels")
 
-mcp = FastMCP("hotel-service", host="127.0.0.1", port=8001) 
+_host = os.environ.get("HOST", "0.0.0.0")
+_port = int(os.environ.get("PORT", "8001"))
+mcp = FastMCP("hotel-service", host=_host, port=_port)
 
 def _fetch_json(url: str, params: Optional[dict] = None) -> Any:
     try:
