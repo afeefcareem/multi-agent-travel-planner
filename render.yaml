@@ -1,0 +1,57 @@
+services:
+  # ── 1. FastAPI Backend (LangGraph Agent) ──────────────────────────────────
+  - type: web
+    name: travel-planner-api
+    runtime: python
+    branch: enhancement/mcp-server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false          # You will enter this manually in the Render dashboard
+      - key: HOTEL_MCP_URL
+        fromService:
+          name: travel-planner-hotel-mcp
+          type: web
+          property: hostport
+          envVarKey: HOTEL_MCP_URL_INTERNAL
+      - key: FLIGHT_MCP_URL
+        fromService:
+          name: travel-planner-flight-mcp
+          type: web
+          property: hostport
+          envVarKey: FLIGHT_MCP_URL_INTERNAL
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+
+  # ── 2. Hotel MCP Server ───────────────────────────────────────────────────
+  - type: web
+    name: travel-planner-hotel-mcp
+    runtime: python
+    branch: enhancement/mcp-server            # Change this if your branch is named differently
+    buildCommand: pip install -r requirements.txt
+    startCommand: python mcp_servers/hotel_server.py
+    envVars:
+      - key: HOTEL_API_BASE
+        value: https://standing-fish-574.convex.site/hotels
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+
+  # ── 3. Flight MCP Server ──────────────────────────────────────────────────
+  - type: web
+    name: travel-planner-flight-mcp
+    runtime: python
+    branch: enhancement/mcp-server
+    buildCommand: pip install -r requirements.txt
+    startCommand: python mcp_servers/flight_server.py
+    envVars:
+      - key: FLIGHT_API_BASE
+        value: https://standing-fish-574.convex.site/flights
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
