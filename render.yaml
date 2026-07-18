@@ -3,7 +3,7 @@ services:
   - type: web
     name: travel-planner-api
     runtime: python
-    branch: enhancement/mcp-server
+    branch: prod/configs
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     envVars:
@@ -30,7 +30,7 @@ services:
   - type: web
     name: travel-planner-hotel-mcp
     runtime: python
-    branch: enhancement/mcp-server            # Change this if your branch is named differently
+    branch: prod/configs            # Change this if your branch is named differently
     buildCommand: pip install -r requirements.txt
     startCommand: python mcp_servers/hotel_server.py
     envVars:
@@ -45,7 +45,7 @@ services:
   - type: web
     name: travel-planner-flight-mcp
     runtime: python
-    branch: enhancement/mcp-server
+    branch: prod/configs
     buildCommand: pip install -r requirements.txt
     startCommand: python mcp_servers/flight_server.py
     envVars:
