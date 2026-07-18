@@ -14,13 +14,11 @@ services:
           name: travel-planner-hotel-mcp
           type: web
           property: hostport
-          envVarKey: HOTEL_MCP_URL_INTERNAL
       - key: FLIGHT_MCP_URL
         fromService:
           name: travel-planner-flight-mcp
           type: web
           property: hostport
-          envVarKey: FLIGHT_MCP_URL_INTERNAL
       - key: OPENBLAS_NUM_THREADS
         value: "1"
       - key: OMP_NUM_THREADS
